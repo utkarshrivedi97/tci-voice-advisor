@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TCI Voice Advisor — Gemini Live Prototype</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --accent: #38bdf8; --green: #22c55e; --amber: #f59e0b; --red: #ef4444; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; }
+    header { padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .title-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .badges { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .badge { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #0f172a; border: 1px solid var(--border); white-space: nowrap; }
+    .badge.live { color: var(--green); border-color: var(--green); }
+    .badge.latency { color: var(--accent); border-color: var(--accent); }
+    main { flex: 1; display: grid; grid-template-columns: 1fr 1.2fr; gap: 16px; padding: 14px 24px; overflow: hidden; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; overflow-y: auto; }
+    h2 { margin: 0 0 10px; font-size: 15px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+    .controls { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; flex-wrap: wrap; }
+    button { padding: 10px 14px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 13px; touch-action: manipulation; }
+    #startBtn { background: var(--green); color: #052e16; }
+    #stopBtn { background: var(--red); color: white; display: none; }
+    #transcriptPdfBtn { background: #334155; color: #f8fafc; border: 1px solid #475569; }
+    #transcriptPdfBtn:hover { background: #475569; }
+    #summaryPdfBtn { background: #0284c7; color: #f8fafc; }
+    #summaryPdfBtn:hover { background: #0369a1; }
+    #micMeter { font-size: 12px; color: var(--muted); }
+    #transcript { flex: 1; background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow-y: auto; font-size: 14px; line-height: 1.5; min-height: 180px; }
+    .msg { margin-bottom: 10px; word-break: break-word; }
+    .msg.user span { color: var(--amber); font-weight: 600; }
+    .msg.agent span { color: var(--accent); font-weight: 600; }
+    .card-box { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+    .card-box h3 { margin: 0 0 8px; font-size: 13px; color: #e2e8f0; text-transform: uppercase; letter-spacing: 0.03em; }
+    .kv { display: grid; grid-template-columns: 165px 1fr; gap: 6px; font-size: 12.5px; }
+    .kv div:nth-child(odd) { color: var(--muted); }
+    .kv div:nth-child(even) { word-break: break-word; }
+    .pill { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; background: #1e293b; color: var(--green); }
+    .pill.escalate { color: var(--amber); border: 1px solid var(--amber); }
+    .pill.ineligible { color: var(--red); border: 1px solid var(--red); }
+    .country-alert { margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: rgba(245, 158, 11, 0.12); border: 1px solid var(--amber); color: #fde68a; font-size: 12px; }
+    .telemetry-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+    .metric { background: #1e293b; padding: 8px; border-radius: 6px; }
+    .metric .val { font-size: 15px; font-weight: 700; color: var(--green); }
+    .metric .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    a.dl-btn { display: inline-block; margin-top: 8px; padding: 8px 12px; background: var(--accent); color: #0f172a; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 12.5px; }
+
+    /* Tablet & Mobile Responsive Layout */
+    @media (max-width: 860px) {
+      body { height: auto; min-height: 100vh; }
+      header { flex-direction: column; align-items: flex-start; padding: 12px 16px; }
+      .badges { width: 100%; justify-content: space-between; }
+      main { grid-template-columns: 1fr; padding: 12px 14px; gap: 14px; overflow: visible; }
+      .panel { overflow-y: visible; padding: 14px; }
+      .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      #startBtn, #stopBtn { grid-column: 1 / -1; width: 100%; padding: 12px; font-size: 14px; }
+      #transcriptPdfBtn, #summaryPdfBtn { width: 100%; padding: 10px 8px; font-size: 12.5px; text-align: center; }
+      #micMeter { grid-column: 1 / -1; }
+      #transcript { min-height: 220px; max-height: 340px; }
+    }
+
+    @media (max-width: 480px) {
+      .badge { font-size: 12px; padding: 4px 10px; }
+      .kv { grid-template-columns: 125px 1fr; font-size: 12px; }
+      .telemetry-grid { grid-template-columns: 1fr; }
+      a.dl-btn { width: 100%; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-wrap">
+      <strong>Trade Credit Insurance (TCI) Voice Advisor</strong>
+      <span style="color:var(--muted);font-size:13px;">| Vertex AI Live</span>
+    </div>
+    <div class="badges">
+      <div id="statusBadge" class="badge">Disconnected</div>
+      <div id="latencyBadge" class="badge latency">End-of-Turn Latency: -- ms</div>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2>1. Bilingual Voice Console (English / Hindi)</h2>
+      <div class="controls">
+        <button id="startBtn" onclick="startCall()">Start Voice Session</button>
+        <button id="stopBtn" onclick="stopCall()">End Session</button>
+        <button id="transcriptPdfBtn" onclick="downloadTranscriptPdf()">Download Transcript PDF</button>
+        <button id="summaryPdfBtn" onclick="generateSummaryPdfsManually()">Generate Summary PDFs</button>
+        <span id="micMeter">Mic: Idle</span>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin-top:0;">Use headphones to prevent echo. Reply in English or Hindi—the advisor locks onto your language and supports live interruption.</p>
+      <div id="transcript"></div>
+    </section>
+
+    <section class="panel">
+      <h2>2. Live Underwriting & Pilot Telemetry</h2>
+
+      <div class="card-box">
+        <h3>Exporter Discovery Profile</h3>
+        <div id="profileBox" class="kv">
+          <div>Contact Person</div><div>—</div>
+          <div>Firm Name</div><div>—</div>
+          <div>Firm Location</div><div>—</div>
+          <div>Export Status & Vintage</div><div>—</div>
+          <div>Turnover (Total / Export)</div><div>—</div>
+          <div>Domestic / Cover Domestic</div><div>—</div>
+          <div>Commodity</div><div>—</div>
+          <div>Markets & Payment Terms</div><div>—</div>
+          <div>Existing TCI Policy</div><div>—</div>
+          <div>Email Address</div><div>—</div>
+        </div>
+        <div id="countryAlertBox"></div>
+      </div>
+
+      <div class="card-box">
+        <h3>Deterministic Policy Recommendation</h3>
+        <div id="policyBox" style="font-size:13px;color:var(--muted);">Awaiting exporter turnover, experience, and shipment scope...</div>
+      </div>
+
+      <div class="card-box">
+        <h3>Knowledge Grounding, Sentiment & Branch Handoff</h3>
+        <div id="flagBox" style="font-size:13px;margin-bottom:8px;"></div>
+        <div id="actionBox" style="font-size:13px;color:var(--muted);">No knowledge lookups or branch referrals triggered yet.</div>
+        <div id="pdfBox" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card-box" style="margin-bottom:0;">
+        <h3>Unit Economics & Insurer Pilot Telemetry</h3>
+        <div class="telemetry-grid">
+          <div class="metric"><div class="val" id="callDuration">00:00</div><div class="lbl">Session Duration</div></div>
+          <div class="metric"><div class="val" id="estCost">~Rs. 3.50</div><div class="lbl">Est. AI Call Cost (vs Rs. 300 RM)</div></div>
+          <div class="metric"><div class="val" id="triageSaved">~25 mins</div><div class="lbl">Manual Triage Compressed</div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let ws, audioCtx, micStream, processor, silentGain, timerInterval, callStartTime;
+    let nextPlayTime = 0;
+    let activeSources = [];
+    let wasSpeaking = false;
+    let speechFrames = 0;
+    let currentFirmName = "";
+    let currentContactPerson = "";
+    let latestProfile = {};
+    let latestPolicy = {};
+    let latestFlags = [];
+
+    function logLine(role, text) {
+      const box = document.getElementById("transcript");
+      const last = box.lastElementChild;
+      if (last && last.dataset.role === role) {
+        last.querySelector(".txt").textContent += text;
+      } else {
+        const div = document.createElement("div");
+        div.className = "msg " + role;
+        div.dataset.role = role;
+        const label = document.createElement("span");
+        label.textContent = role === "user" ? "Exporter: " : "Advisor: ";
+        const txt = document.createElement("span");
+        txt.className = "txt";
+        txt.textContent = text;
+        div.appendChild(label);
+        div.appendChild(txt);
+        box.appendChild(div);
+      }
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function collectTranscriptEntries() {
+      const rows = document.querySelectorAll("#transcript .msg");
+      const entries = [];
+      rows.forEach(function(row) {
+        entries.push({
+          role: row.dataset.role || "agent",
+          text: row.querySelector(".txt").textContent || ""
+        });
+      });
+      return entries;
+    }
+
+    async function downloadTranscriptPdf() {
+      const entries = collectTranscriptEntries();
+      if (entries.length === 0) {
+        alert("No transcript lines recorded yet to export.");
+        return;
+      }
+      const resp = await fetch("/api/transcript-pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript: entries,
+          firm_name: currentFirmName,
+          contact_person: currentContactPerson
+        })
+      });
+      const data = await resp.json();
+      if (data.pdf_url) {
+        window.open(data.pdf_url, "_blank");
+      }
+    }
+
+    function renderPdfButtons(data) {
+      const isBranch = data.status && data.status.indexOf("FLAGGED") !== -1;
+      document.getElementById("pdfBox").innerHTML =
+        '<div class="pill ' + (isBranch ? "escalate" : "") + '">' + data.status + '</div>' +
+        '<div style="margin-top:6px;color:#e2e8f0;"><strong>Assigned Desk:</strong> ' + data.assigned_desk + '</div>' +
+        '<div style="color:#cbd5e1;"><strong>Client Email:</strong> ' + data.recipient + '</div>' +
+        '<div style="margin-top:6px;font-size:12px;color:#fde68a;white-space:pre-line;"><strong>Internal Audit & Flags:</strong>\n' + (data.sentiment_flags || "None") + '\n' + (data.highlights || "") + '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
+        '<a class="dl-btn" href="' + data.customer_pdf_url + '" target="_blank">Download Customer PDF</a>' +
+        '<a class="dl-btn" style="background:#f59e0b;color:#0f172a;" href="' + data.firm_pdf_url + '" target="_blank">Download Firm Internal PDF</a>' +
+        '</div>';
+    }
+
+    async function generateSummaryPdfsManually() {
+      const entries = collectTranscriptEntries();
+      if (entries.length === 0 && Object.keys(latestProfile).length === 0) {
+        alert("Start a session or record at least one exchange before generating summary PDFs.");
+        return;
+      }
+      const btn = document.getElementById("summaryPdfBtn");
+      btn.textContent = "Generating...";
+      btn.disabled = true;
+      try {
+        const resp = await fetch("/api/generate-summary-pdfs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            profile: latestProfile,
+            policy: latestPolicy,
+            transcript: entries,
+            live_flags: latestFlags
+          })
+        });
+        const data = await resp.json();
+        renderPdfButtons(data);
+      } finally {
+        btn.textContent = "Generate Summary PDFs";
+        btn.disabled = false;
+      }
+    }
+
+    function stopAudioPlayback() {
+      activeSources.forEach(function(s) { try { s.stop(); } catch (e) {} });
+      activeSources = [];
+      if (audioCtx) nextPlayTime = audioCtx.currentTime;
+    }
+
+    function playPcm24k(base64Str) {
+      if (!audioCtx) return;
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(function() {});
+      }
+      const bin = atob(base64Str);
+      const buf = new ArrayBuffer(bin.length);
+      const view = new Uint8Array(buf);
+      for (let i = 0; i < bin.length; i++) view[i] = bin.charCodeAt(i);
+      const int16 = new Int16Array(buf);
+      const float32 = new Float32Array(int16.length);
+      for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768.0;
+
+      const audioBuffer = audioCtx.createBuffer(1, float32.length, 24000);
+      audioBuffer.getChannelData(0).set(float32);
+
+      const src = audioCtx.createBufferSource();
+      src.buffer = audioBuffer;
+      src.connect(audioCtx.destination);
+      const startAt = Math.max(audioCtx.currentTime, nextPlayTime);
+      src.start(startAt);
+      nextPlayTime = startAt + audioBuffer.duration;
+      activeSources.push(src);
+    }
+
+    function downsampleTo16k(inputFloat32, inputSampleRate) {
+      if (inputSampleRate === 16000) {
+        const out = new Int16Array(inputFloat32.length);
+        for (let i = 0; i < inputFloat32.length; i++) {
+          out[i] = Math.max(-1, Math.min(1, inputFloat32[i])) * 32767;
+        }
+        return out;
+      }
+      const ratio = inputSampleRate / 16000;
+      const newLength = Math.round(inputFloat32.length / ratio);
+      const result = new Int16Array(newLength);
+      let offsetResult = 0;
+      let offsetBuffer = 0;
+      while (offsetResult < result.length) {
+        const nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
+        let accum = 0;
+        let count = 0;
+        for (let i = offsetBuffer; i < nextOffsetBuffer && i < inputFloat32.length; i++) {
+          accum += inputFloat32[i];
+          count++;
+        }
+        const sample = count > 0 ? accum / count : 0;
+        result[offsetResult] = Math.max(-1, Math.min(1, sample)) * 32767;
+        offsetResult++;
+        offsetBuffer = nextOffsetBuffer;
+      }
+      return result;
+    }
+
+    function renderCountryFlags(flags) {
+      const box = document.getElementById("countryAlertBox");
+      if (!flags || !flags.has_restricted_or_off_cover) {
+        box.innerHTML = "";
+        return;
+      }
+      const notes = Array.isArray(flags.branch_advisory_notes) ? flags.branch_advisory_notes.join(" ") : "";
+      box.innerHTML = '<div class="country-alert"><strong>Branch Risk Review Flagged:</strong> ' + notes + '</div>';
+    }
+
+    function handleToolEvent(tool, data) {
+      if (tool === "update_exporter_profile" && data.profile) {
+        const p = data.profile;
+        latestProfile = p;
+        if (p.company_name && p.company_name !== "Unknown") currentFirmName = p.company_name;
+        if (p.contact_person_name && p.contact_person_name !== "Unknown") currentContactPerson = p.contact_person_name;
+        document.getElementById("profileBox").innerHTML =
+          "<div>Contact Person</div><div>" + (p.contact_person_name || "—") + "</div>" +
+          "<div>Firm Name</div><div>" + (p.company_name || "—") + "</div>" +
+          "<div>Firm Location</div><div>" + (p.firm_location || "—") + "</div>" +
+          "<div>Export Status & Vintage</div><div>" + (p.is_exporter || "—") + " | " + (p.export_experience || "—") + "</div>" +
+          "<div>Turnover (Total / Export)</div><div>" + (p.total_turnover_inr || "—") + " / " + (p.export_turnover_inr || "—") + "</div>" +
+          "<div>Domestic / Cover Domestic</div><div>" + (p.domestic_turnover_inr || "—") + " (" + (p.cover_domestic_also || "—") + ")</div>" +
+          "<div>Commodity</div><div>" + (p.commodity || "—") + "</div>" +
+          "<div>Markets & Payment Terms</div><div>" + (p.destination_countries || "—") + " | " + (p.payment_terms || "—") + "</div>" +
+          "<div>Existing TCI Policy</div><div>" + (p.existing_tci_policy || "—") + "</div>" +
+          "<div>Email Address</div><div>" + (p.exporter_email || "—") + "</div>";
+        renderCountryFlags(data.country_risk_flags);
+      } else if (tool === "recommend_tci_policy") {
+        latestPolicy = data;
+        const pillClass = data.eligible === false ? "ineligible" : "";
+        document.getElementById("policyBox").innerHTML =
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">' +
+          '<strong style="color:#f8fafc;font-size:14.5px;">' + data.recommended_policy + '</strong>' +
+          '<span class="pill ' + pillClass + '">' + (data.policy_structure || "Policy") + '</span></div>' +
+          '<div><strong>Coverage:</strong> ' + data.coverage + '</div>' +
+          '<div><strong>Structure / Pricing:</strong> ' + data.indicative_cost + '</div>' +
+          '<div style="margin-top:6px;color:#cbd5e1;"><strong>Underwriting Rules:</strong> ' + data.compliance_note + '</div>';
+        renderCountryFlags(data.country_risk_flags);
+      } else if (tool === "log_customer_flag") {
+        latestFlags.push("[" + data.sentiment_label + "] " + data.behavioral_observation);
+        document.getElementById("flagBox").innerHTML =
+          '<div class="pill escalate">Live Customer Flag: ' + data.sentiment_label + '</div>' +
+          '<p style="color:#fde68a;margin:6px 0 0;line-height:1.45;">' + data.behavioral_observation + '</p>';
+      } else if (tool === "lookup_policy_knowledge") {
+        document.getElementById("actionBox").innerHTML =
+          '<div class="pill">Grounded Policy Manual</div>' +
+          '<p style="color:#e2e8f0;margin:8px 0 0;line-height:1.45;">' + data.answer + '</p>';
+      } else if (tool === "dispatch_proposal_or_handoff") {
+        renderPdfButtons(data);
+      }
+    }
+
+    async function startCall() {
+      const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioCtxClass();
+      if (audioCtx.state === "suspended") {
+        await audioCtx.resume();
+      }
+      nextPlayTime = audioCtx.currentTime;
+      callStartTime = Date.now();
+      timerInterval = setInterval(function() {
+        const secs = Math.floor((Date.now() - callStartTime) / 1000);
+        const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+        const ss = String(secs % 60).padStart(2, "0");
+        document.getElementById("callDuration").textContent = mm + ":" + ss;
+        const cost = (1.5 + (secs / 60) * 1.1).toFixed(2);
+        document.getElementById("estCost").textContent = "~Rs. " + cost;
+      }, 1000);
+
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      ws = new WebSocket(proto + "://" + location.host + "/ws");
+
+      ws.onopen = async function() {
+        document.getElementById("statusBadge").textContent = "Live Connected";
+        document.getElementById("statusBadge").classList.add("live");
+        document.getElementById("startBtn").style.display = "none";
+        document.getElementById("stopBtn").style.display = "inline-block";
+
+        try {
+          if (audioCtx.state === "suspended") await audioCtx.resume();
+          micStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              channelCount: 1,
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true
+            }
+          });
+          const source = audioCtx.createMediaStreamSource(micStream);
+          processor = audioCtx.createScriptProcessor(4096, 1, 1);
+          silentGain = audioCtx.createGain();
+          silentGain.gain.value = 0;
+
+          source.connect(processor);
+          processor.connect(silentGain);
+          silentGain.connect(audioCtx.destination);
+
+          processor.onaudioprocess = function(e) {
+            if (!ws || ws.readyState !== WebSocket.OPEN) return;
+            const input = e.inputBuffer.getChannelData(0);
+            let sumSq = 0;
+            for (let i = 0; i < input.length; i++) sumSq += input[i] * input[i];
+            const rms = Math.sqrt(sumSq / input.length);
+            const isSpeaking = rms > 0.012;
+            if (isSpeaking) {
+              speechFrames++;
+              wasSpeaking = true;
+            }
+            const turnEnd = !isSpeaking && wasSpeaking && speechFrames >= 2;
+            if (!isSpeaking) {
+              wasSpeaking = false;
+              speechFrames = 0;
+            }
+
+            document.getElementById("micMeter").textContent = isSpeaking ? "Mic: Speaking..." : "Mic: Listening";
+
+            const int16 = downsampleTo16k(input, audioCtx.sampleRate);
+            const bytes = new Uint8Array(int16.buffer);
+            let bin = "";
+            for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
+            ws.send(JSON.stringify({ type: "audio", data: btoa(bin), turn_end: turnEnd }));
+          };
+        } catch (micErr) {
+          document.getElementById("micMeter").textContent = "Mic Error: " + micErr.message;
+          alert("Microphone access failed: " + micErr.message);
+        }
+      };
+
+      ws.onmessage = function(event) {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "audio") playPcm24k(msg.data);
+        else if (msg.type === "interrupted") stopAudioPlayback();
+        else if (msg.type === "transcript") logLine(msg.role, msg.text);
+        else if (msg.type === "latency") document.getElementById("latencyBadge").textContent = "End-of-Turn Latency: " + msg.ms + " ms";
+        else if (msg.type === "tool_event") handleToolEvent(msg.tool, msg.data);
+        else if (msg.type === "error") alert("Server Error: " + msg.message);
+      };
+
+      ws.onclose = function() { stopCall(); };
+    }
+
+    function stopCall() {
+      stopAudioPlayback();
+      clearInterval(timerInterval);
+      if (processor) { try { processor.disconnect(); } catch (e) {} }
+      if (silentGain) { try { silentGain.disconnect(); } catch (e) {} }
+      if (micStream) micStream.getTracks().forEach(function(t) { t.stop(); });
+      if (ws && ws.readyState === WebSocket.OPEN) ws.close();
+      document.getElementById("statusBadge").textContent = "Disconnected";
+      document.getElementById("statusBadge").classList.remove("live");
+      document.getElementById("micMeter").textContent = "Mic: Idle";
+      document.getElementById("startBtn").style.display = "inline-block";
+      document.getElementById("stopBtn").style.display = "none";
+    }
+  </script>
+</body>
+</html>

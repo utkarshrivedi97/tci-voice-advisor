@@ -1,0 +1,23 @@
+# Environment & secrets
+.env
+.env.*
+*.json
+!package.json
+
+# Generated runtime artifacts
+generated_pdfs/
+*.pdf
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
